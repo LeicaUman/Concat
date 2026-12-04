@@ -149,6 +149,11 @@ export struct SettingsData {
     /// lists them: Concat's own first, then Premiere.
     shortcut-preset: int,
     shortcut-presets: [string],
+    /// The Transcriber page's engine: an index into `asr-engines`. 0 reads
+    /// in the cloud, which is where the page opens; 1 draws the local
+    /// models that ship in the build.
+    asr-engine: int,
+    asr-engines: [string],
     /// The row listening for its keys: its action id, or "" when none
     /// is. A key pressed while this is set binds instead of dispatching,
     /// and Escape puts it back to "".
@@ -735,6 +740,8 @@ export component SettingsDialog inherits Sheet {
     callback shortcut-reset-all();
     /// The scheme row: an index into `data.shortcut-presets`.
     callback shortcut-preset(index: int);
+    /// The Transcriber page's engine: an index into `data.asr-engines`.
+    callback asr-engine(index: int);
     /// Focus handed back to the window's own scope, where the keymap
     /// listens: the capture field gives it up when its key has been
     /// heard, and the window answers with its own `keys.focus()`.
@@ -1326,9 +1333,39 @@ export component SettingsDialog inherits Sheet {
             if root.data.tab == 2: VerticalLayout {
                 padding-top: 10px;
 
+                // Which engine reads: the cloud, where this page opens, or
+                // the models that ship in the build. The local rows are
+                // still here - this line is what draws them.
                 DialogSection {
-                    ruled: false;
                     first: true;
+                    title: I18n.t("settings.asrEngine");
+                    choices: root.data.asr-engines;
+                    choice: root.data.asr-engine;
+                    chose(index) => { root.asr-engine(index); }
+                }
+
+                // The cloud reads through Bailian's recogniser, which has no
+                // key on this page yet: what it will ask for, and what is
+                // still to come, rather than downloads it will not use.
+                if root.data.asr-engine == 0: DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.asrCloudTitle");
+
+                    Text {
+                        text: I18n.t("settings.asrModel") + ": qwen-audio-3.0-asr-flash";
+                        font-family: Theme.font-technical;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    Text {
+                        text: I18n.t("settings.asrCloudComing");
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                    }
+                }
+
+                if root.data.asr-engine == 1: DialogSection {
+                    ruled: false;
                     title: I18n.t("settings.models");
 
                     for model in root.transcribers: ModelRow {

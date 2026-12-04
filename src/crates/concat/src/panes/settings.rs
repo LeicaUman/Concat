@@ -60,6 +60,12 @@ pub enum SettingsMsg {
     /// snapping there), so switching puts every rebind back rather than
     /// carrying a key into a table it was not chosen against.
     ShortcutPreset(i32),
+    /// The Transcriber page's engine: 0 reads in the cloud, which is where
+    /// the page opens, and 1 draws the models that ship in the build. The
+    /// local rows stay in the tree either way; this is the switch that
+    /// draws them, so a page that reads in the cloud is not a page full of
+    /// downloads it will never use.
+    AsrEngine(i32),
     /// Show this run's log in the file manager.
     ShowLog,
     LanguageChanged(i32),
@@ -402,6 +408,12 @@ impl SettingsPane {
                     studio.prefs.save(&studio.host.dirs);
                     studio.notify(&t("shortcuts.presetCleared"), false);
                 }
+            }
+            SettingsMsg::AsrEngine(index) => {
+                let chosen = if index == 1 { "local" } else { "cloud" };
+                log::info!("settings: Transcriber engine {chosen}");
+                studio.prefs.asr_engine = Some(chosen.to_owned());
+                studio.prefs.save(&studio.host.dirs);
             }
             SettingsMsg::ShowLog => {
                 // The file this run is writing, when there is one, so the
@@ -1286,6 +1298,17 @@ impl SettingsPane {
                     .map(SharedString::from)
                     .collect::<Vec<_>>(),
             ))),
+            // The Transcriber page's engine: the cloud, where it opens, or
+            // the local models the page can still draw.
+            asr_engine: if studio.prefs.asr_engine.as_deref() == Some("local") {
+                1
+            } else {
+                0
+            },
+            asr_engines: ModelRc::from(Rc::new(VecModel::from(vec![
+                SharedString::from(t("settings.asrCloud")),
+                SharedString::from(t("settings.asrLocal")),
+            ]))),
             language: self.language as i32,
             log_level: LOG_LEVELS
                 .iter()

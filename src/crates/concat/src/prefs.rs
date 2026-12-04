@@ -476,6 +476,13 @@ pub struct Preferences {
     /// release can correct a scheme without every file carrying the old
     /// copy of it, and a name no release knows reads as the shipped one.
     pub shortcut_preset: Option<String>,
+    /// Settings — Transcriber's engine: `"local"` reads with the models
+    /// downloaded on this machine, and `None` - or a name no release knows -
+    /// reads in the cloud, which is where that page opens. A name rather
+    /// than an index, so a later release can add an engine without every
+    /// old file pointing at something else.
+    #[serde(default)]
+    pub asr_engine: Option<String>,
     /// Rebound chords, by action id: what moved off the scheme's keys,
     /// one entry per action, so a file from before the shortcuts page
     /// existed loads with nothing moved.

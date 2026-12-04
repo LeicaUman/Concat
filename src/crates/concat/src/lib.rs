@@ -2438,6 +2438,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_settings_shortcut_preset(on_window!(|state, index: i32| {
         state.handle(Msg::Settings(SettingsMsg::ShortcutPreset(index)));
     }));
+    // The Transcriber page's engine: the cloud, where it opens, or the local
+    // models the same page can still draw. Nothing re-downloads either way.
+    app.on_settings_asr_engine(on_window!(|state, index: i32| {
+        state.handle(Msg::Settings(SettingsMsg::AsrEngine(index)));
+    }));
     // The notice says when it has gone, which is what lets a failure stand
     // against a confirmation until it has been seen. Nothing on screen
     // changes, so nothing is published.
