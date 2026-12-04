@@ -1079,7 +1079,7 @@ impl Studio {
                         .unwrap_or(0);
                     choices.push(crate::ui::TransitionChoiceData {
                         key: param.key.as_str().into(),
-                        label: param.label.as_str().into(),
+                        label: super::param_label(&package.manifest.effect.id, param).into(),
                         options: ModelRc::new(VecModel::from(options)),
                         values: ModelRc::new(VecModel::from(
                             param.values.iter().map(|at| *at as f32).collect::<Vec<_>>(),
@@ -1098,7 +1098,7 @@ impl Studio {
                     knobs.push(AppliedParamData {
                         entry: 0,
                         key: param.key.as_str().into(),
-                        label: param.label.as_str().into(),
+                        label: super::param_label(&package.manifest.effect.id, param).into(),
                         group: "".into(),
                         unit: param.unit.as_str().into(),
                         min: param.min as f32,

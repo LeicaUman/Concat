@@ -38,6 +38,7 @@ use concat_doc::model::{
 use concat_doc::{AnyId, Document, Tick, TickDur, TickLen};
 use concat_effects::Catalogue;
 use concat_effects::manifest::Kind as PackageKind;
+use concat_effects::manifest::Param;
 use concat_effects::manifest::ParamType;
 use concat_host::playback::ClipSpec;
 use concat_host::{
@@ -2374,8 +2375,31 @@ fn key_commands(item: ItemId, before: &Item, after: &Item) -> Vec<Command> {
 /// content time, or None when it is outside the clip - a keyed knob shows
 /// its ride's value there, and its cluster says whether a key sits under
 /// the playhead.
-fn adjust_rows(chain: &[&Effect], at: Option<Tick>) -> Vec<AppliedParamData> {
-    let Some(package) = Catalogue::builtin().get(ADJUST_ID) else {
+/// What a package's control is called in the window's language: the
+/// catalogue's line for `effects.<package>.param.<key>`, and the
+/// manifest's own English when no language names it. Effect text lives in
+/// the package, so a package that ships no translation reads as its author
+/// wrote it rather than as a bare key.
+pub(crate) fn param_label(package: &str, param: &Param) -> String {
+    i18n::t_or(
+        &format!("effects.{package}.param.{}", param.key),
+        &param.label,
+    )
+}
+
+/// The subhead a control sits under, on the same terms. No group is no
+/// heading, not a heading with nothing under it.
+pub(crate) fn param_group(package: &str, param: &Param) -> String {
+    if param.group.is_empty() {
+        return String::new();
+    }
+    i18n::t_or(
+        &format!("effects.{package}.group.{}", param.group.to_lowercase()),
+        &param.group,
+    )
+}
+
+fn adjust_rows(chain: &[&Effect], at: Option<Tick>) -> Vec<AppliedParamData> {    let Some(package) = Catalogue::builtin().get(ADJUST_ID) else {
         return Vec::new();
     };
     let held = chain
@@ -2410,8 +2434,8 @@ fn adjust_rows(chain: &[&Effect], at: Option<Tick>) -> Vec<AppliedParamData> {
             AppliedParamData {
                 entry: -1,
                 key: param.key.as_str().into(),
-                label: param.label.as_str().into(),
-                group: param.group.as_str().into(),
+                label: param_label(&package.manifest.effect.id, param).into(),
+                group: param_group(&package.manifest.effect.id, param).into(),
                 unit: param.unit.as_str().into(),
                 min: param.min as f32,
                 max: param.max as f32,
@@ -2479,7 +2503,7 @@ fn chain_colours(
                     ColourKnobData {
                         entry: index as i32,
                         key: param.key.as_str().into(),
-                        label: param.label.as_str().into(),
+                        label: param_label(&package.manifest.effect.id, param).into(),
                         value: unpacked(value),
                         automatic: can_automatic && unpacked(value).alpha() == 0,
                         can_automatic,
@@ -2524,7 +2548,7 @@ fn chain_choices(chain: &[&Effect]) -> Vec<ChainChoiceData> {
             choices.push(ChainChoiceData {
                 entry: index as i32,
                 key: param.key.as_str().into(),
-                label: param.label.as_str().into(),
+                label: param_label(&package.manifest.effect.id, param).into(),
                 options: ModelRc::new(VecModel::from(options)),
                 values: ModelRc::new(VecModel::from(
                     param
@@ -2610,7 +2634,7 @@ fn chain_rows(chain: &[&Effect]) -> (Vec<AppliedEntryData>, Vec<AppliedParamData
             knobs.push(AppliedParamData {
                 entry: index as i32,
                 key: param.key.as_str().into(),
-                label: param.label.as_str().into(),
+                label: param_label(&package.manifest.effect.id, param).into(),
                 group: "".into(),
                 unit: param.unit.as_str().into(),
                 min: param.min as f32,
@@ -2671,8 +2695,8 @@ fn grading_rows(
                 wheels.push(WheelData {
                     entry,
                     key: param.key.as_str().into(),
-                    label: param.label.as_str().into(),
-                    group: param.group.as_str().into(),
+                    label: param_label(&package.manifest.effect.id, param).into(),
+                    group: param_group(&package.manifest.effect.id, param).into(),
                     x: value(&x, 0.0) as f32,
                     y: value(&y, 0.0) as f32,
                     master: value(&m, param.default) as f32,
@@ -2699,8 +2723,8 @@ fn grading_rows(
                     CurveData {
                         entry,
                         key: param.key.as_str().into(),
-                        label: param.label.as_str().into(),
-                        group: param.group.as_str().into(),
+                        label: param_label(&package.manifest.effect.id, param).into(),
+                        group: param_group(&package.manifest.effect.id, param).into(),
                         points: ModelRc::default(),
                         path: grading::curve_path(params, &param.key).into(),
                     },

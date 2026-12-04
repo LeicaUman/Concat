@@ -256,6 +256,17 @@ fn translated(key: &str) -> Option<String> {
         .and_then(|slot| slot.as_ref()?.strings.get(key).cloned())
 }
 
+/// `key` in the interface's language, or `fallback` when no language
+/// names it — for words that live outside the catalogue and are English
+/// until someone translates them: an effect package's control names, which
+/// its own manifest carries.
+pub fn t_or(key: &str, fallback: &str) -> String {
+    match t(key) {
+        translated if translated == key => fallback.to_owned(),
+        translated => translated,
+    }
+}
+
 /// [`t`], with `{0}`, `{1}`, ... replaced by `args` in order.
 pub fn tf(key: &str, args: &[&dyn Display]) -> String {
     fill(&t(key), args)
