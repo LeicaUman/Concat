@@ -189,6 +189,137 @@ pub const ACTIONS: &[Action] = &[
     },
 ];
 
+/// One of the keyboard's schemes: the chords a window answers to before
+/// anyone rebinds a row.
+///
+/// The shipped table above is the first scheme as it stands; a scheme
+/// that differs names every action again, so a key it leaves out is a
+/// decision written down rather than a fall-through nobody noticed.
+pub struct Preset {
+    /// The name the settings file keeps it by.
+    pub id: &'static str,
+    /// Its chords, by action id: the first is the one the row shows, the
+    /// rest are aliases one press keeps working through. An action named
+    /// with an empty list has no key in this scheme.
+    pub chords: &'static [(&'static str, &'static [&'static str])],
+}
+
+/// The Premiere scheme: the keys an editor whose hands are Adobe's reaches
+/// for. Taken from Adobe's own default table one action at a time.
+///
+/// Four actions are named with no chord, because Premiere has no default
+/// of its own for them: its Preferences sheet opens from a menu, Frame
+/// Hold is unbound, a clip's mute is unbound, and there is no preview axis
+/// to hold a key. Delete keeps Backspace beside it and Zoom keeps `+`
+/// beside `=`, because Premiere answers to both and an alias costs the
+/// other action nothing.
+const PREMIERE: &[(&str, &[&str])] = &[
+    ("save", &["ctrl+s"]),
+    ("import", &["ctrl+i"]),
+    // Export Media, not the Ctrl+E a Final Cut hand expects.
+    ("export", &["ctrl+m"]),
+    ("settings", &[]),
+    ("undo", &["ctrl+z"]),
+    ("redo", &["ctrl+shift+z"]),
+    ("select-all", &["ctrl+a"]),
+    ("copy", &["ctrl+c"]),
+    ("paste", &["ctrl+v"]),
+    // Duplicate.
+    ("duplicate", &["ctrl+shift+/"]),
+    // Add Edit: the cut at the playhead.
+    ("split", &["ctrl+k"]),
+    // Clear, and the key beside it on the same row of the keyboard.
+    ("delete", &["delete", "backspace"]),
+    ("ripple-delete", &["shift+delete", "shift+backspace"]),
+    ("freeze", &[]),
+    // Ripple Trim Previous and Next Edit to Playhead: the same keys, the
+    // same intent as the deletes that ship here.
+    ("delete-left", &["q"]),
+    ("delete-right", &["w"]),
+    // The Razor tool. B is Premiere's Ripple Edit tool, not its blade.
+    ("split-tool", &["c"]),
+    ("mute", &[]),
+    // The Hand.
+    ("pan", &["h"]),
+    // Snapping.
+    ("snap", &["s"]),
+    ("preview-axis", &[]),
+    // Toggle Full Screen.
+    ("preview-full", &["ctrl+`"]),
+    ("zoom-in", &["=", "plus"]),
+    ("zoom-out", &["-"]),
+    ("play", &["space"]),
+    ("start", &["home"]),
+    ("end", &["end"]),
+    ("step-back", &["left"]),
+    ("step-forward", &["right"]),
+    ("prev-edit", &["up"]),
+    ("next-edit", &["down"]),
+];
+
+/// The schemes Settings › Shortcuts offers, the shipped one first: it names
+/// no chords of its own, because it *is* [`ACTIONS`] as they ship.
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        id: "concat",
+        chords: &[],
+    },
+    Preset {
+        id: "premiere",
+        chords: PREMIERE,
+    },
+];
+
+/// The scheme in force. An absent or unknown name is the shipped table, so
+/// a settings file written before schemes existed opens on the keys it
+/// shipped with, and one naming a scheme a later release dropped falls back
+/// to what always works rather than to no keys at all.
+pub fn preset(prefs: &Preferences) -> &'static Preset {
+    let named = prefs.shortcut_preset.as_deref().unwrap_or_default();
+    PRESETS
+        .iter()
+        .find(|preset| preset.id == named)
+        .unwrap_or(&PRESETS[0])
+}
+
+/// The scheme's id at `index`, as the settings row counts the schemes; a
+/// name out of range is the shipped one rather than nothing.
+pub fn preset_id(index: i32) -> &'static str {
+    PRESETS
+        .get(index.max(0) as usize)
+        .map_or(PRESETS[0].id, |preset| preset.id)
+}
+
+/// The index of the scheme in force, for the row that shows it.
+pub fn preset_index(prefs: &Preferences) -> i32 {
+    let in_force = preset(prefs).id;
+    PRESETS
+        .iter()
+        .position(|preset| preset.id == in_force)
+        .unwrap_or(0) as i32
+}
+
+/// The scheme's name in the language the window speaks now: what the row
+/// shows. Spelled in a literal call for the same reason [`name`] is.
+pub fn preset_name(index: i32) -> String {
+    match preset_id(index) {
+        "premiere" => i18n::t("shortcuts.presetPremiere"),
+        _ => i18n::t("shortcuts.presetConcat"),
+    }
+}
+
+/// The chords `id` ships on in the scheme in force: the scheme's own list
+/// when it names the action, the shipped table's when it does not.
+fn shipped(prefs: &Preferences, id: &str) -> Option<&'static [&'static str]> {
+    let action = action(id)?;
+    let named = preset(prefs)
+        .chords
+        .iter()
+        .find(|(named, _)| *named == id)
+        .map(|(_, chords)| *chords);
+    Some(named.unwrap_or(action.defaults))
+}
+
 /// The action a row and a dispatch speak, by its id.
 pub fn action(id: &str) -> Option<&'static Action> {
     ACTIONS.iter().find(|action| action.id == id)
@@ -239,14 +370,13 @@ pub fn name(id: &str) -> String {
 }
 
 /// The chord `id` is on now: what was bound over the default, the
-/// default when nothing was, and `None` when a rebind took the action's
-/// key away and left it holding none.
+/// default the scheme in force gives it when nothing was, and `None` when
+/// a rebind took the action's key away and left it holding none.
 pub fn bound<'a>(prefs: &'a Preferences, id: &str) -> Option<&'a str> {
-    let action = action(id)?;
     match prefs.keybinds.get(id) {
         Some(custom) if custom.is_empty() => None,
         Some(custom) => Some(custom.as_str()),
-        None => action.defaults.first().copied(),
+        None => shipped(prefs, id).and_then(|chords| chords.first().copied()),
     }
 }
 
@@ -261,17 +391,20 @@ pub fn label(prefs: &Preferences, id: &str) -> String {
 fn answers(prefs: &Preferences, action: &Action, chord: &str) -> bool {
     match prefs.keybinds.get(action.id) {
         Some(custom) => !custom.is_empty() && custom == chord,
-        None => action.defaults.contains(&chord),
+        None => shipped(prefs, action.id)
+            .is_some_and(|chords| chords.iter().any(|bound| *bound == chord)),
     }
 }
 
-/// Which action a pressed chord takes, overrides before defaults.
+/// Which action a pressed chord takes, overrides before the scheme's keys.
 ///
 /// Two things resolve outside the rows: Shift steps ten frames with
 /// whatever step key is bound — the variant is a rule about Shift, not
 /// a binding of its own — and Ctrl+Y redoes on Windows and Linux while
 /// redo still ships where it does, the way the window's old `Ctrl+Y`
-/// binding did.
+/// binding did. That second one is a fact about Concat's own scheme,
+/// which inherited the chord from the window; Premiere never redoes on
+/// it, so the scheme there answers nothing.
 pub fn resolve(prefs: &Preferences, chord: &str) -> Option<&'static str> {
     for action in ACTIONS {
         if answers(prefs, action, chord) {
@@ -286,7 +419,11 @@ pub fn resolve(prefs: &Preferences, chord: &str) -> Option<&'static str> {
             _ => {}
         }
     }
-    if !cfg!(target_os = "macos") && chord == "ctrl+y" && !prefs.keybinds.contains_key("redo") {
+    if !cfg!(target_os = "macos")
+        && chord == "ctrl+y"
+        && preset(prefs).id == "concat"
+        && !prefs.keybinds.contains_key("redo")
+    {
         return Some("redo");
     }
     None
@@ -294,12 +431,12 @@ pub fn resolve(prefs: &Preferences, chord: &str) -> Option<&'static str> {
 
 /// Binds `chord` to `id`, taking it from whoever held it: a chord is
 /// one action's, so the loser is left with none — its row reads "—" and
-/// its Reset puts it back. Binding an action to one of its own defaults
-/// clears the override rather than recording it, so the row reads as
-/// shipped until something moves it. Returns the action that lost the
-/// chord, if any.
+/// its Reset puts it back. Binding an action to one of the chords the
+/// scheme in force gives it clears the override rather than recording it,
+/// so the row reads as shipped until something moves it. Returns the
+/// action that lost the chord, if any.
 pub fn bind(prefs: &mut Preferences, id: &str, chord: &str) -> Option<&'static str> {
-    let action = action(id)?;
+    action(id)?;
     let mut lost = None;
     for other in ACTIONS {
         if other.id != id && answers(prefs, other, chord) {
@@ -307,7 +444,8 @@ pub fn bind(prefs: &mut Preferences, id: &str, chord: &str) -> Option<&'static s
             lost = Some(other.id);
         }
     }
-    if action.defaults.contains(&chord) {
+    let ships = shipped(prefs, id).is_some_and(|chords| chords.iter().any(|own| *own == chord));
+    if ships {
         prefs.keybinds.remove(id);
     } else {
         prefs.keybinds.insert(id.to_owned(), chord.to_owned());
@@ -315,12 +453,13 @@ pub fn bind(prefs: &mut Preferences, id: &str, chord: &str) -> Option<&'static s
     lost
 }
 
-/// Forgets the override on `id`, taking its shipped chord back from
-/// whoever holds it now. Returns the action that lost it, if any.
+/// Forgets the override on `id`, taking the chord the scheme in force
+/// gives it back from whoever holds it now. Returns the action that lost
+/// it, if any.
 pub fn reset(prefs: &mut Preferences, id: &str) -> Option<&'static str> {
-    let action = action(id)?;
+    action(id)?;
     prefs.keybinds.remove(id);
-    let default = action.defaults.first()?;
+    let default = shipped(prefs, id)?.first().copied()?;
     let mut lost = None;
     for other in ACTIONS {
         if other.id != id && answers(prefs, other, default) {
@@ -331,7 +470,7 @@ pub fn reset(prefs: &mut Preferences, id: &str) -> Option<&'static str> {
     lost
 }
 
-/// Forgets every override: the table as it ships.
+/// Forgets every override: the scheme in force, exactly as it ships.
 pub fn reset_all(prefs: &mut Preferences) {
     prefs.keybinds.clear();
 }
@@ -810,5 +949,152 @@ mod tests {
                 action.id
             );
         }
+    }
+
+    /// The Premiere scheme, as a settings file that chose it would.
+    fn premiere() -> Preferences {
+        let mut prefs = Preferences::default();
+        prefs.shortcut_preset = Some("premiere".to_owned());
+        prefs
+    }
+
+    /// The Premiere scheme's keys land on the actions they were given to,
+    /// the four Premiere has no key for answer nothing, and the keys
+    /// Concat ships on that Premiere spells differently are free.
+    #[test]
+    fn the_premiere_scheme_binds_the_keys_it_promises() {
+        let prefs = premiere();
+        assert_eq!(resolve(&prefs, "ctrl+k"), Some("split"));
+        assert_eq!(resolve(&prefs, "c"), Some("split-tool"));
+        assert_eq!(resolve(&prefs, "s"), Some("snap"));
+        assert_eq!(resolve(&prefs, "ctrl+m"), Some("export"));
+        assert_eq!(resolve(&prefs, "ctrl+shift+/"), Some("duplicate"));
+        assert_eq!(resolve(&prefs, "="), Some("zoom-in"));
+        assert_eq!(resolve(&prefs, "-"), Some("zoom-out"));
+        assert_eq!(resolve(&prefs, "ctrl+`"), Some("preview-full"));
+        // Clear keeps the key beside it, as Premiere answers to both.
+        assert_eq!(resolve(&prefs, "backspace"), Some("delete"));
+        assert_eq!(resolve(&prefs, "shift+backspace"), Some("ripple-delete"));
+        // What the scheme moved off the keys Concat ships them on.
+        assert_eq!(resolve(&prefs, "ctrl+b"), None);
+        assert_eq!(resolve(&prefs, "b"), None);
+        assert_eq!(resolve(&prefs, "ctrl+e"), None);
+        assert_eq!(resolve(&prefs, "n"), None);
+        assert_eq!(resolve(&prefs, "ctrl+,"), None);
+        // The four Premiere has no default of its own for.
+        assert_eq!(bound(&prefs, "settings"), None);
+        assert_eq!(bound(&prefs, "freeze"), None);
+        assert_eq!(bound(&prefs, "mute"), None);
+        assert_eq!(bound(&prefs, "preview-axis"), None);
+        assert_eq!(resolve(&prefs, "f"), None);
+        assert_eq!(resolve(&prefs, "m"), None);
+    }
+
+    #[test]
+    fn ctrl_y_redoes_only_in_the_scheme_that_ships_it() {
+        assert_eq!(preset(&premiere()).id, "premiere");
+        assert_eq!(resolve(&premiere(), "ctrl+y"), None);
+        assert_eq!(
+            resolve(&Preferences::default(), "ctrl+y"),
+            if cfg!(target_os = "macos") {
+                None
+            } else {
+                Some("redo")
+            }
+        );
+    }
+
+    /// Every scheme names every action: a key missing from one is a
+    /// decision, and an action missing from one is an oversight.
+    #[test]
+    fn every_scheme_names_every_action() {
+        for preset in PRESETS {
+            if preset.chords.is_empty() {
+                // The shipped scheme is ACTIONS itself.
+                continue;
+            }
+            for action in ACTIONS {
+                assert!(
+                    preset.chords.iter().any(|(named, _)| *named == action.id),
+                    "{} is not named in {}",
+                    action.id,
+                    preset.id
+                );
+            }
+            for (named, _) in preset.chords {
+                assert!(action(named).is_some(), "{} names no such action", named);
+            }
+        }
+    }
+
+    /// Two actions on one chord in a scheme would make one of them a lie.
+    #[test]
+    fn no_scheme_binds_one_chord_twice() {
+        for preset in PRESETS {
+            let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+            for (id, chords) in preset.chords {
+                for chord in *chords {
+                    if let Some(owner) = seen.insert(*chord, *id) {
+                        panic!("{chord} is both {owner}'s and {id}'s in {}", preset.id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reset under a scheme returns that scheme's chord, not the shipped
+    /// one: a Premiere hand who moves Snapping off S and resets gets S.
+    #[test]
+    fn reset_puts_back_the_schemes_chord() {
+        let mut prefs = premiere();
+        assert_eq!(bind(&mut prefs, "snap", "ctrl+alt+s"), None);
+        assert_eq!(bound(&prefs, "snap"), Some("ctrl+alt+s"));
+        assert_eq!(reset(&mut prefs, "snap"), None);
+        assert_eq!(bound(&prefs, "snap"), Some("s"));
+        // A scheme's blank row stays blank: there is no chord to go back to.
+        assert_eq!(reset(&mut prefs, "mute"), None);
+        assert_eq!(bound(&prefs, "mute"), None);
+    }
+
+    /// Binding an action to one of the scheme's own aliases clears the
+    /// override, the way binding to the first chord does.
+    #[test]
+    fn a_schemes_alias_is_its_default_too() {
+        let mut prefs = premiere();
+        bind(&mut prefs, "delete", "f");
+        assert!(prefs.keybinds.contains_key("delete"));
+        bind(&mut prefs, "delete", "backspace");
+        assert!(!prefs.keybinds.contains_key("delete"));
+        assert_eq!(bound(&prefs, "delete"), Some("delete"));
+    }
+
+    /// The scheme rides the settings file, and a name no release knows
+    /// falls back to the shipped keys rather than to none at all.
+    #[test]
+    fn the_scheme_survives_the_prefs_file() {
+        let prefs = premiere();
+        let text = serde_json::to_string(&prefs).unwrap();
+        assert!(text.contains("premiere"), "{text}");
+        let back: Preferences = serde_json::from_str(&text).unwrap();
+        assert_eq!(resolve(&back, "ctrl+k"), Some("split"));
+        assert_eq!(preset_index(&back), 1);
+
+        let mut unknown = Preferences::default();
+        unknown.shortcut_preset = Some("resolve".to_owned());
+        assert_eq!(preset_index(&unknown), 0);
+        assert_eq!(resolve(&unknown, "ctrl+b"), Some("split"));
+    }
+
+    /// Every scheme has a name to show, and an index out of range reads
+    /// as the shipped one.
+    #[test]
+    fn every_scheme_has_a_name() {
+        for index in 0..PRESETS.len() as i32 {
+            let named = preset_name(index);
+            assert!(!named.is_empty(), "{index} has no name");
+            assert!(!named.starts_with("shortcuts."), "{index}'s name is a key");
+        }
+        assert_eq!(preset_name(-1), preset_name(0));
+        assert_eq!(preset_name(99), preset_name(0));
     }
 }

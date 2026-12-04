@@ -53,6 +53,13 @@ pub enum SettingsMsg {
     /// it now, and every row put back at once.
     ShortcutReset(String),
     ShortcutResetAll,
+    /// The Shortcuts page's scheme row: an index into
+    /// [`keymap::PRESETS`] — Concat's own keys, or the Premiere ones an
+    /// Adobe editor's hands expect. A chord means one thing in one scheme
+    /// and sometimes another in the other (S is the preview axis here and
+    /// snapping there), so switching puts every rebind back rather than
+    /// carrying a key into a table it was not chosen against.
+    ShortcutPreset(i32),
     /// Show this run's log in the file manager.
     ShowLog,
     LanguageChanged(i32),
@@ -382,6 +389,19 @@ impl SettingsPane {
                 self.capturing = None;
                 keymap::reset_all(&mut studio.prefs);
                 studio.prefs.save(&studio.host.dirs);
+            }
+            SettingsMsg::ShortcutPreset(index) => {
+                self.capturing = None;
+                let chosen = keymap::preset_id(index);
+                // Picking the scheme already in force is not a reason to
+                // throw away the rebinds made under it.
+                if keymap::preset(&studio.prefs).id != chosen {
+                    log::info!("settings: Shortcuts scheme {chosen}");
+                    studio.prefs.shortcut_preset = Some(chosen.to_owned());
+                    keymap::reset_all(&mut studio.prefs);
+                    studio.prefs.save(&studio.host.dirs);
+                    studio.notify(&t("shortcuts.presetCleared"), false);
+                }
             }
             SettingsMsg::ShowLog => {
                 // The file this run is writing, when there is one, so the
@@ -1257,6 +1277,15 @@ impl SettingsPane {
                     .collect::<Vec<_>>(),
             ))),
             capturing: self.capturing.clone().unwrap_or_default().into(),
+            // The scheme the rows below are drawn from: which one is in
+            // force, and the names the dropdown lists them by.
+            shortcut_preset: keymap::preset_index(&studio.prefs),
+            shortcut_presets: ModelRc::from(Rc::new(VecModel::from(
+                (0..keymap::PRESETS.len() as i32)
+                    .map(keymap::preset_name)
+                    .map(SharedString::from)
+                    .collect::<Vec<_>>(),
+            ))),
             language: self.language as i32,
             log_level: LOG_LEVELS
                 .iter()

@@ -2433,6 +2433,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_settings_shortcut_reset_all(on_window!(|state| {
         state.handle(Msg::Settings(SettingsMsg::ShortcutResetAll));
     }));
+    // The scheme the page's keys come from: Concat's own, or the Premiere
+    // ones. Switching redraws every row from that scheme.
+    app.on_settings_shortcut_preset(on_window!(|state, index: i32| {
+        state.handle(Msg::Settings(SettingsMsg::ShortcutPreset(index)));
+    }));
     // The notice says when it has gone, which is what lets a failure stand
     // against a confirmation until it has been seen. Nothing on screen
     // changes, so nothing is published.

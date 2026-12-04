@@ -470,6 +470,15 @@ pub struct Preferences {
     /// for an action a rebind left with none. Absent is the shipped
     /// chord — the file holds what moved, not the whole table. Written
     /// by Settings › Shortcuts; resolved in [`crate::keymap`].
+    /// Settings › Shortcuts' scheme: the id from [`crate::keymap::PRESETS`]
+    /// whose keys the rows below start from, or `None` for the one Concat
+    /// ships with. The file keeps the name and not the chords, so a later
+    /// release can correct a scheme without every file carrying the old
+    /// copy of it, and a name no release knows reads as the shipped one.
+    pub shortcut_preset: Option<String>,
+    /// Rebound chords, by action id: what moved off the scheme's keys,
+    /// one entry per action, so a file from before the shortcuts page
+    /// existed loads with nothing moved.
     #[serde(default)]
     pub keybinds: BTreeMap<String, String>,
     /// Export › Browse destinations remembered per project path. Absent
