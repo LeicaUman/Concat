@@ -391,8 +391,7 @@ pub fn label(prefs: &Preferences, id: &str) -> String {
 fn answers(prefs: &Preferences, action: &Action, chord: &str) -> bool {
     match prefs.keybinds.get(action.id) {
         Some(custom) => !custom.is_empty() && custom == chord,
-        None => shipped(prefs, action.id)
-            .is_some_and(|chords| chords.iter().any(|bound| *bound == chord)),
+        None => shipped(prefs, action.id).is_some_and(|chords| chords.contains(&chord)),
     }
 }
 
@@ -444,7 +443,7 @@ pub fn bind(prefs: &mut Preferences, id: &str, chord: &str) -> Option<&'static s
             lost = Some(other.id);
         }
     }
-    let ships = shipped(prefs, id).is_some_and(|chords| chords.iter().any(|own| *own == chord));
+    let ships = shipped(prefs, id).is_some_and(|chords| chords.contains(&chord));
     if ships {
         prefs.keybinds.remove(id);
     } else {
